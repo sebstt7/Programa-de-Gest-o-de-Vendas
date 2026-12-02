@@ -2,7 +2,7 @@
 
 Aplicação desktop para a operação diária de um pequeno comércio: cadastro de produtos, vendas no balcão, controle de estoque e caixa, tudo em uma interface simples e local.
 
-![Tela inicial](tela-inicial.png)
+![Tela inicial](tela%20inicial.png)
 
 ## O que o sistema faz
 
