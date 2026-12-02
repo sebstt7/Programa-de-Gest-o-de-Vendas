@@ -42,10 +42,10 @@ def montar_cupom(venda_id, itens, total, forma_pagamento, recebido=None, troco=N
     total_txt = reais(total)
     linhas.append("TOTAL".ljust(L - len(total_txt)) + total_txt)
     linhas.append(f"Pagamento: {forma_pagamento}")
-    if recebido if not None:
+    if recebido is not None: 
         recebido_txt = reais(recebido)
         troco_txt = reais(troco)
-        linhas.append("Recebido".ljust(L - len(recebido.txt)) + recebido_txt)
+        linhas.append("Recebido".ljust(L - len(recebido_txt)) + recebido_txt)
         linhas.append("Troco".ljust(L - len(troco_txt)) + troco_txt)
     separador()
     centro("Obrigado pela preferencia")

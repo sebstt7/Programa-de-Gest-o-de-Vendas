@@ -1,7 +1,10 @@
 import sqlite3
+from pathlib import Path
+
+CAMINHO_DB = Path(__file__).parent / "comercio.db"
 
 def conectar():
-    conc = sqlite3.connect("comercio.db")
+    conc = sqlite3.connect(CAMINHO_DB)
     conc.execute("PRAGMA foreign_keys = ON")
     return conc
 
