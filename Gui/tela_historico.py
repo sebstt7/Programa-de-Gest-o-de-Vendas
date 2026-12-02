@@ -1,8 +1,9 @@
 import sys
 from datetime import date
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from PySide6.QtCore import QDate, Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -22,8 +23,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from estorno import cancelar_venda
-from historico import HistoricoService, MovimentacaoHistorico, VendaHistorico
+try:
+    from estorno import cancelar_venda
+    from historico import HistoricoService, MovimentacaoHistorico, VendaHistorico
+except ImportError:
+    from Gestao.estorno import cancelar_venda
+    from Gestao.historico import HistoricoService, MovimentacaoHistorico, VendaHistorico
+
+try:
+    from Gui.tema import PALETAS, aplicar_tema, carregar_tema_salvo
+except ImportError:
+    from tema import PALETAS, aplicar_tema, carregar_tema_salvo
+
+
+FORMAS_PAGAMENTO = ["Dinheiro", "Pix", "Cartão de débito", "Cartão de crédito"]
 
 
 def formatar_reais(centavos: int) -> str:
@@ -36,12 +49,21 @@ class TelaHistorico(QWidget):
         super().__init__(parent)
         self.service = service or HistoricoService()
         self.vendas_carregadas: List[VendaHistorico] = []
+        self.labels_pagamento: Dict[str, QLabel] = {}
+        self.tema_atual = carregar_tema_salvo()
 
         self.setWindowTitle("Histórico de Vendas e Movimentações")
-        self.resize(1000, 640)
+        self.resize(1040, 680)
         self._montar_ui()
         self.buscar_vendas()
         self.buscar_movimentacoes()
+
+    def _criar_campo_data(self) -> QDateEdit:
+        campo = QDateEdit(QDate.currentDate())
+        campo.setCalendarPopup(True)
+        campo.setDisplayFormat("dd/MM/yyyy")
+        campo.setMinimumWidth(145)
+        return campo
 
     def _montar_ui(self) -> None:
         raiz = QVBoxLayout(self)
@@ -59,22 +81,16 @@ class TelaHistorico(QWidget):
 
         filtros = QHBoxLayout()
         filtros.addWidget(QLabel("De:"))
-        self.data_ini_vendas = QDateEdit(QDate.currentDate())
-        self.data_ini_vendas.setCalendarPopup(True)
-        self.data_ini_vendas.setDisplayFormat("dd/MM/yyyy")
+        self.data_ini_vendas = self._criar_campo_data()
         filtros.addWidget(self.data_ini_vendas)
 
         filtros.addWidget(QLabel("Até:"))
-        self.data_fim_vendas = QDateEdit(QDate.currentDate())
-        self.data_fim_vendas.setCalendarPopup(True)
-        self.data_fim_vendas.setDisplayFormat("dd/MM/yyyy")
+        self.data_fim_vendas = self._criar_campo_data()
         filtros.addWidget(self.data_fim_vendas)
 
         filtros.addWidget(QLabel("Pagamento:"))
         self.combo_pag_hist = QComboBox()
-        self.combo_pag_hist.addItems(
-            ["TODAS", "Dinheiro", "Pix", "Cartão de débito", "Cartão de crédito"]
-        )
+        self.combo_pag_hist.addItems(["TODAS"] + FORMAS_PAGAMENTO)
         filtros.addWidget(self.combo_pag_hist)
 
         btn_buscar = QPushButton("Buscar Vendas")
@@ -82,6 +98,7 @@ class TelaHistorico(QWidget):
         filtros.addWidget(btn_buscar)
 
         btn_estornar = QPushButton("Estornar Venda")
+        btn_estornar.setProperty("estilo", "secundario")
         btn_estornar.clicked.connect(self._estornar_venda_selecionada)
         filtros.addWidget(btn_estornar)
 
@@ -91,6 +108,18 @@ class TelaHistorico(QWidget):
         filtros.addWidget(self.lbl_resumo_periodo)
 
         layout.addLayout(filtros)
+
+        grupo_pag = QGroupBox("Resumo por Forma de Pagamento (Vendas Válidas)")
+        layout_pag = QHBoxLayout(grupo_pag)
+        for forma in FORMAS_PAGAMENTO:
+            lbl_valor = QLabel("R$ 0,00")
+            lbl_valor.setStyleSheet("font-weight: bold;")
+            self.labels_pagamento[forma] = lbl_valor
+            layout_pag.addWidget(QLabel(f"{forma}:"))
+            layout_pag.addWidget(lbl_valor)
+            layout_pag.addSpacing(12)
+        layout_pag.addStretch()
+        layout.addWidget(grupo_pag)
 
         splitter = QSplitter(Qt.Vertical)
 
@@ -118,7 +147,7 @@ class TelaHistorico(QWidget):
 
         splitter.addWidget(grupo_v)
         splitter.addWidget(grupo_i)
-        splitter.setSizes([340, 170])
+        splitter.setSizes([320, 160])
         layout.addWidget(splitter)
 
         return aba
@@ -130,15 +159,11 @@ class TelaHistorico(QWidget):
 
         filtros = QHBoxLayout()
         filtros.addWidget(QLabel("De:"))
-        self.data_ini_mov = QDateEdit(QDate.currentDate())
-        self.data_ini_mov.setCalendarPopup(True)
-        self.data_ini_mov.setDisplayFormat("dd/MM/yyyy")
+        self.data_ini_mov = self._criar_campo_data()
         filtros.addWidget(self.data_ini_mov)
 
         filtros.addWidget(QLabel("Até:"))
-        self.data_fim_mov = QDateEdit(QDate.currentDate())
-        self.data_fim_mov.setCalendarPopup(True)
-        self.data_fim_mov.setDisplayFormat("dd/MM/yyyy")
+        self.data_fim_mov = self._criar_campo_data()
         filtros.addWidget(self.data_fim_mov)
 
         filtros.addWidget(QLabel("Tipo:"))
@@ -167,19 +192,48 @@ class TelaHistorico(QWidget):
     def _qdate_to_date(qd: QDate) -> date:
         return date(qd.year(), qd.month(), qd.day())
 
+    @staticmethod
+    def _normalizar_intervalo(
+        campo_ini: QDateEdit, campo_fim: QDateEdit
+    ) -> tuple[date, date]:
+        d_ini = date(campo_ini.date().year(), campo_ini.date().month(), campo_ini.date().day())
+        d_fim = date(campo_fim.date().year(), campo_fim.date().month(), campo_fim.date().day())
+        if d_ini > d_fim:
+            campo_fim.setDate(campo_ini.date())
+            d_fim = d_ini
+        return d_ini, d_fim
+
+    def _cor_alerta_atual(self) -> QColor:
+        tema = carregar_tema_salvo()
+        self.tema_atual = tema
+        return QColor(PALETAS[tema]["alerta"])
+
+    def _atualizar_resumo_pagamentos(self) -> None:
+        totais: Dict[str, int] = {forma: 0 for forma in FORMAS_PAGAMENTO}
+        for v in self.vendas_carregadas:
+            if v.status == "CANCELADA":
+                continue
+            forma = (v.forma_pagamento or "").strip()
+            if forma in totais:
+                totais[forma] += v.total_centavos
+
+        for forma, lbl in self.labels_pagamento.items():
+            lbl.setText(formatar_reais(totais.get(forma, 0)))
+
     def buscar_vendas(self) -> None:
-        d_ini = self._qdate_to_date(self.data_ini_vendas.date())
-        d_fim = self._qdate_to_date(self.data_fim_vendas.date())
+        d_ini, d_fim = self._normalizar_intervalo(self.data_ini_vendas, self.data_fim_vendas)
         pag = self.combo_pag_hist.currentText()
 
         self.vendas_carregadas = self.service.listar_vendas(d_ini, d_fim, pag)
         self.tabela_vendas_hist.setRowCount(0)
         self.tabela_itens_hist.setRowCount(0)
 
+        cor_cancelada = self._cor_alerta_atual()
         total_centavos = 0
         vendas_validas = 0
         for idx, v in enumerate(self.vendas_carregadas):
-            if v.status != "CANCELADA":
+            cancelada = str(v.status).strip().upper() == "CANCELADA"
+            if not cancelada:
                 total_centavos += v.total_centavos
                 vendas_validas += 1
 
@@ -199,10 +253,18 @@ class TelaHistorico(QWidget):
                     item.setTextAlignment(Qt.AlignCenter)
                 elif col == 4:
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+
+                if col == 5 and cancelada:
+                    item.setForeground(cor_cancelada)
+                    fonte = item.font()
+                    fonte.setBold(True)
+                    item.setFont(fonte)
+
                 self.tabela_vendas_hist.setItem(idx, col, item)
 
         rotulo = "1 venda" if vendas_validas == 1 else f"{vendas_validas} vendas"
         self.lbl_resumo_periodo.setText(f"{rotulo} | Total: {formatar_reais(total_centavos)}")
+        self._atualizar_resumo_pagamentos()
 
         if self.vendas_carregadas:
             self.tabela_vendas_hist.selectRow(0)
@@ -258,14 +320,15 @@ class TelaHistorico(QWidget):
         if confirmar != QMessageBox.StandardButton.Yes:
             return
 
-        motivo, _ok = QInputDialog.getText(
+        motivo, ok = QInputDialog.getText(
             self,
             "Motivo do estorno",
             "Motivo (opcional):",
         )
+        motivo = motivo.strip() if ok and motivo else ""
 
         try:
-            cancelar_venda(venda.id_venda, motivo)
+            cancelar_venda(venda.id_venda, motivo or None)
             QMessageBox.information(self, "Sucesso", f"Venda #{venda.id_venda} estornada com sucesso.")
             self.buscar_vendas()
             self.buscar_movimentacoes()
@@ -273,8 +336,7 @@ class TelaHistorico(QWidget):
             QMessageBox.critical(self, "Erro ao estornar", str(erro))
 
     def buscar_movimentacoes(self) -> None:
-        d_ini = self._qdate_to_date(self.data_ini_mov.date())
-        d_fim = self._qdate_to_date(self.data_fim_mov.date())
+        d_ini, d_fim = self._normalizar_intervalo(self.data_ini_mov, self.data_fim_mov)
         tipo = self.combo_tipo_mov.currentText()
 
         movs: List[MovimentacaoHistorico] = self.service.listar_movimentacoes(
@@ -295,6 +357,7 @@ class TelaHistorico(QWidget):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    aplicar_tema(carregar_tema_salvo(), app, persistir=False)
     janela = TelaHistorico()
     janela.show()
     sys.exit(app.exec())

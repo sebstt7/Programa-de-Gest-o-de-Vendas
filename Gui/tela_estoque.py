@@ -9,14 +9,18 @@ from PySide6.QtWidgets import (
 
 from Gestao import criar_tabelas
 from vendas import buscar_produto_por_codigo
-from estoque import registrar_entrada, listar_movimentacoes
+from estoque import (
+    registrar_entrada,
+    listar_movimentacoes,
+    listar_produtos_estoque_baixo,
+)
 
 
 class TelaEstoque(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Entrada de Estoque")
-        self.resize(850, 480)
+        self.resize(900, 500)
         self.produto_id = None
 
         self.campo_codigo = QLineEdit()
@@ -55,6 +59,17 @@ class TelaEstoque(QWidget):
         esquerda.addWidget(self.label_aviso)
         esquerda.addStretch()
 
+        self.label_alerta_estoque = QLabel("")
+        self.label_alerta_estoque.setStyleSheet("font-weight: bold;")
+
+        self.botao_ver_alertas = QPushButton("Ver itens")
+        self.botao_ver_alertas.clicked.connect(self.mostrar_alertas_estoque)
+
+        barra_alerta = QHBoxLayout()
+        barra_alerta.addWidget(self.label_alerta_estoque)
+        barra_alerta.addStretch()
+        barra_alerta.addWidget(self.botao_ver_alertas)
+
         self.tabela = QTableWidget()
         self.tabela.setColumnCount(5)
         self.tabela.setHorizontalHeaderLabels(
@@ -63,12 +78,50 @@ class TelaEstoque(QWidget):
         self.tabela.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.tabela.horizontalHeader().setStretchLastSection(True)
 
+        direita = QVBoxLayout()
+        direita.addLayout(barra_alerta)
+        direita.addWidget(self.tabela)
+
         principal = QHBoxLayout(self)
         principal.addLayout(esquerda, 1)
-        principal.addWidget(self.tabela, 2)
+        principal.addLayout(direita, 2)
 
         self.campo_codigo.setFocus()
         self.carregar_movimentacoes()
+        self.atualizar_alerta_estoque()
+
+    def atualizar_alerta_estoque(self):
+        baixos = listar_produtos_estoque_baixo()
+        if not baixos:
+            self.label_alerta_estoque.setText("Estoque em dia: nenhum produto abaixo do mínimo.")
+            self.label_alerta_estoque.setStyleSheet("color: #27ae60; font-weight: bold;")
+            self.botao_ver_alertas.setEnabled(False)
+            return
+
+        qtd = len(baixos)
+        preview = ", ".join(
+            f"{p.nome} ({p.estoque_atual}/{p.estoque_minimo})" for p in baixos[:3]
+        )
+        extra = f" e mais {qtd - 3}" if qtd > 3 else ""
+        self.label_alerta_estoque.setText(
+            f"Alerta ({qtd}): estoque baixo em {preview}{extra}."
+        )
+        self.label_alerta_estoque.setStyleSheet("color: #e74c3c; font-weight: bold;")
+        self.botao_ver_alertas.setEnabled(True)
+
+    def mostrar_alertas_estoque(self):
+        baixos = listar_produtos_estoque_baixo()
+        if not baixos:
+            QMessageBox.information(
+                self, "Estoque Baixo", "Nenhum produto está abaixo do estoque mínimo."
+            )
+            return
+
+        linhas = [
+            f"• {p.nome}: atual {p.estoque_atual} | mínimo {p.estoque_minimo}"
+            for p in baixos
+        ]
+        QMessageBox.warning(self, "Produtos com Estoque Baixo", "\n".join(linhas))
 
     def buscar_produto(self):
         codigo = self.campo_codigo.text().strip()
@@ -109,6 +162,7 @@ class TelaEstoque(QWidget):
 
         self.limpar()
         self.carregar_movimentacoes()
+        self.atualizar_alerta_estoque()
         self.label_aviso.setStyleSheet("color: #27ae60;")
         self.label_aviso.setText("Entrada registrada com sucesso.")
 

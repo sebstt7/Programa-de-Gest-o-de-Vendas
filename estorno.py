@@ -13,12 +13,12 @@ def _garantir_coluna_status_vendas(conc) -> None:
         conc.commit()
 
 
-def cancelar_venda(venda_id: int, motivo: str = "") -> int:
+def cancelar_venda(venda_id: int, motivo: Optional[str] = "") -> int:
     """
     Estorna uma venda concluída:
-    - Marca vendas.status como 'CANCELADA'
-    - Devolve as quantidades ao estoque de produtos
-    - Registra movimentação de ENTRADA em movimentacoes_estoque
+- Marca vendas.status como 'CANCELADA'
+- Devolve as quantidades ao estoque de produtos
+- Registra movimentação de ENTRADA em movimentacoes_estoque
     Retorna o valor estornado em centavos.
     """
     conc = conectar()
@@ -47,9 +47,10 @@ def cancelar_venda(venda_id: int, motivo: str = "") -> int:
         ).fetchall()
 
         agora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        motivo_limpo = (motivo or "").strip()
         obs = f"Estorno da venda #{venda_id}"
-        if motivo.strip():
-            obs += f" ({motivo.strip()})"
+        if motivo_limpo:
+            obs += f" ({motivo_limpo})"
 
         for produto_id, quantidade, _nome in itens:
             qtd_int = int(quantidade)

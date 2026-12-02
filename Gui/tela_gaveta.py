@@ -159,6 +159,15 @@ class TelaGaveta(QWidget):
         tipo = self.combo_tipo.currentText()
         obs = self.campo_obs.text().strip()
 
+        if tipo.upper() in ("RETIRADA", "SANGRIA") and not obs:
+            QMessageBox.warning(
+                self,
+                "Observação obrigatória",
+                "Informe o motivo da retirada no campo Obs.",
+            )
+            self.campo_obs.setFocus()
+            return
+
         try:
             registrar_movimento_caixa(tipo, centavos, obs)
             self.spin_valor.setValue(0.0)
