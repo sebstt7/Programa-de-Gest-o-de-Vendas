@@ -13,6 +13,11 @@ from produtos import (
 from estoque import listar_produtos_estoque_baixo
 
 try:
+    from Gui.consulta_ean import buscar_produto_por_ean
+except ImportError:
+    from Gui.consulta_ean import buscar_produto_por_ean
+
+try:
     from Gui.tema import PALETAS, aplicar_tema, carregar_tema_salvo
 except ImportError:
     from tema import PALETAS, aplicar_tema, carregar_tema_salvo
@@ -22,6 +27,7 @@ class TelaCadastro(QWidget):
     def __init__(self):
         super().__init__()
         self.produto_em_edicao = None
+        self._ultimo_codigo_consultado = None
         self.tema_atual = carregar_tema_salvo()
         self.setWindowTitle("Cadastro de Produtos")
         self.resize(980, 550)
@@ -34,7 +40,10 @@ class TelaCadastro(QWidget):
     def _configurar_spin(self, widget, altura: int = 34):
         widget.setMinimumHeight(altura)
         widget.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.UpDownArrows)
-        widget.setStyleSheet("QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: none; }")
+        widget.setStyleSheet(
+            "QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, "
+            "QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: none; }"
+        )
 
     def _montar_ui(self):
         self.check_inativos = QCheckBox("Mostrar produtos inativos")
@@ -48,6 +57,8 @@ class TelaCadastro(QWidget):
         self.campo_codigo = QLineEdit()
         self.campo_codigo.setMinimumHeight(34)
         self.campo_codigo.setPlaceholderText("Ex.: 7891234567890")
+        self.campo_codigo.returnPressed.connect(self.buscar_nome_pelo_codigo)
+        self.campo_codigo.editingFinished.connect(self.buscar_nome_pelo_codigo)
 
         self.campo_nome = QLineEdit()
         self.campo_nome.setMinimumHeight(34)
@@ -155,6 +166,22 @@ class TelaCadastro(QWidget):
         principal.addLayout(esquerda, 1)
         principal.addLayout(direita, 2)
 
+    def buscar_nome_pelo_codigo(self):
+        if self.produto_em_edicao is not None:
+            return
+
+        codigo = self.campo_codigo.text().strip()
+        if not codigo or codigo == self._ultimo_codigo_consultado:
+            return
+
+        self._ultimo_codigo_consultado = codigo
+        nome_encontrado = buscar_produto_por_ean(codigo)
+        if nome_encontrado:
+            self.campo_nome.setText(nome_encontrado)
+            self.campo_preco_venda.setFocus()
+        elif not self.campo_nome.text().strip():
+            self.campo_nome.setFocus()
+
     def _atualizar_texto_botao_tema(self):
         if self.tema_atual == "dia":
             self.botao_tema.setText("Modo Escuro")
@@ -232,6 +259,7 @@ class TelaCadastro(QWidget):
 
     def limpar_campos(self):
         self.produto_em_edicao = None
+        self._ultimo_codigo_consultado = None
         self.botao_salvar.setText("Salvar")
         self.campo_codigo.clear()
         self.campo_nome.clear()
@@ -264,6 +292,7 @@ class TelaCadastro(QWidget):
          estoque_atual, estoque_minimo) = produto
 
         self.produto_em_edicao = id_
+        self._ultimo_codigo_consultado = codigo
         self.campo_codigo.setText(codigo)
         self.campo_nome.setText(nome)
         self.campo_preco_venda.setValue(preco_venda / 100)
