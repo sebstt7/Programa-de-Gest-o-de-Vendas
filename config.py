@@ -1,6 +1,5 @@
-loja_nome = "Nome da loja"
-loja_endereço = "Rua exemplo, 123 - Centro"
-loja_telefone = "(51) 99999-9999"
-loja_cnpj = ""
+nome_impressora = "Knup"
+loja_nome = "RAFA'S BEER"
+loja_endereco = "R. Adelino Machado de Souza, 136 - Farrapos"
 
-largura_cupom = 42
+largura_cupom = 32

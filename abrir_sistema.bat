@@ -3,10 +3,10 @@
 
 a = Analysis(
     ['Gui/menu_principal.py'],
-    pathex=[],
+    pathex=['.'],
     binaries=[],
     datas=[('icone.ico', '.')],
-    hiddenimports=[],
+    hiddenimports=['win32print'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
